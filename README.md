@@ -1,5 +1,5 @@
 # VigieCam — visualisation de caméras RTSP
-
+ATTENTION A KASPERSKY IL SUPPRIME L'INSTALLEUR !! 
 Application Windows légère pour **regarder** tes caméras IP sans passer par un site web ni saisir
 d'identifiants à chaque fois : tu l'ouvres, tes flux s'affichent. Aucun enregistrement, aucune
 détection : Frigate garde ce rôle.
