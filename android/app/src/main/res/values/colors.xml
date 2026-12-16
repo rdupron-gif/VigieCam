@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vigie_bg">#0A0D13</color>
+    <color name="vigie_surface">#151B26</color>
+    <color name="vigie_surface_high">#1A2130</color>
+    <color name="vigie_border">#2F3949</color>
+    <color name="vigie_text">#E8ECF4</color>
+    <color name="vigie_text_muted">#8B95A7</color>
+    <color name="vigie_accent">#4F8CFF</color>
+    <color name="vigie_accent_dark">#3A6FD8</color>
+    <color name="vigie_error">#FF6B6B</color>
+    <color name="vigie_ok">#5BD68A</color>
+    <color name="black">#000000</color>
+</resources>

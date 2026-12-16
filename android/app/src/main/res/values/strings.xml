@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VigieCam</string>
+    <string name="add_camera">Ajouter une caméra</string>
+    <string name="settings">Réglages</string>
+    <string name="no_camera_title">Aucune caméra</string>
+    <string name="no_camera_text">Ajoute ta première caméra avec le bouton +</string>
+</resources>

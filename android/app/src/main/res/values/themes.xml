@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="Theme.VigieCam" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/vigie_accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">@color/vigie_accent_dark</item>
+        <item name="colorSecondary">@color/vigie_accent</item>
+        <item name="colorSurface">@color/vigie_surface</item>
+        <item name="colorSurfaceVariant">@color/vigie_surface_high</item>
+        <item name="colorOnSurface">@color/vigie_text</item>
+        <item name="colorOnSurfaceVariant">@color/vigie_text_muted</item>
+        <item name="colorOutline">@color/vigie_border</item>
+        <item name="colorError">@color/vigie_error</item>
+        <item name="android:colorBackground">@color/vigie_bg</item>
+        <item name="android:statusBarColor">@color/vigie_bg</item>
+        <item name="android:navigationBarColor">@color/vigie_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/vigie_text</item>
+        <item name="android:textColorSecondary">@color/vigie_text_muted</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.VigieCam.Dialog</item>
+        <item name="android:windowBackground">@color/vigie_bg</item>
+    </style>
+
+    <style name="Theme.VigieCam.Black" parent="Theme.VigieCam">
+        <item name="android:windowBackground">@color/black</item>
+        <item name="android:statusBarColor">@color/black</item>
+        <item name="android:navigationBarColor">@color/black</item>
+    </style>
+
+    <style name="ThemeOverlay.VigieCam.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurfaceContainerHigh">@color/vigie_surface_high</item>
+        <item name="colorOnSurface">@color/vigie_text</item>
+    </style>
+
+    <style name="Widget.VigieCam.Field" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxStrokeColor">@color/vigie_accent</item>
+        <item name="hintTextColor">@color/vigie_text_muted</item>
+        <item name="boxBackgroundColor">@color/vigie_surface</item>
+    </style>
+</resources>

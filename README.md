@@ -170,6 +170,37 @@ Le journal `%APPDATA%\VigieCam\vigiecam.log` contient les erreurs détaillées.
 
 ---
 
+## Version Android (APK)
+
+La même visualisation sur téléphone, en Kotlin + **libVLC for Android** (moteur identique au PC).
+
+- Mosaïque jusqu'à 4 flux, plein écran, 21 marques pré-réglées, URL libre.
+- Mots de passe chiffrés par le **Keystore Android**.
+- Aucune donnée ne sort du téléphone : les caméras doivent être joignables depuis le mobile
+  (même Wi-Fi, ou VPN vers la maison).
+
+| Mosaïque | Plein écran |
+| --- | --- |
+| ![Mosaïque Android](docs/android-mosaique.png) | ![Plein écran Android](docs/android-plein-ecran.png) |
+
+| Fiche caméra | Réglages |
+| --- | --- |
+| ![Fiche caméra](docs/android-camera.png) | ![Réglages](docs/android-reglages.png) |
+
+L'APK signé se construit avec :
+
+```bat
+android\creer-apk.cmd
+```
+
+Résultat : `dist\VigieCam-Android.apk`. Détails (chaîne Android, signature, limites) :
+[android/README.md](android/README.md).
+
+> La clé de signature `android\keystore\vigiecam.jks` est indispensable pour publier une mise à
+> jour : sans elle, Android refuse d'installer par-dessus l'ancienne version.
+
+---
+
 ## 7. Développement
 
 ```bash
