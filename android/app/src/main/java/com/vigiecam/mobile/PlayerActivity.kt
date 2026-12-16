@@ -26,6 +26,9 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var video: VLCVideoLayout
     private lateinit var status: TextView
     private lateinit var overlay: FrameLayout
+    private lateinit var zoomFrame: AspectFrameLayout
+    private lateinit var zoomLayer: ZoomTouchLayer
+    private var zoomLabel: TextView? = null
     private lateinit var playButton: ImageButton
     private lateinit var muteButton: ImageButton
 
@@ -59,13 +62,13 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(root)
 
         // Cadre 16:9 centré : l'image reste au milieu de l'écran, pas collée en haut.
-        val frame = AspectFrameLayout(this)
+        zoomFrame = AspectFrameLayout(this)
         root.addView(
-            frame,
-            FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { }
+            zoomFrame,
+            FrameLayout.LayoutParams(-1, -2, Gravity.CENTER),
         )
         video = VLCVideoLayout(this)
-        frame.addView(video, FrameLayout.LayoutParams(-1, -1))
+        zoomFrame.addView(video, FrameLayout.LayoutParams(-1, -1))
 
         status = TextView(this).apply {
             text = "Connexion…"
@@ -77,10 +80,14 @@ class PlayerActivity : AppCompatActivity() {
         }
         root.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
 
-        // Zone de toucher transparente : affiche ou masque les commandes.
-        val tapCatcher = View(this)
-        root.addView(tapCatcher, FrameLayout.LayoutParams(-1, -1))
-        tapCatcher.setOnClickListener { toggleOverlay() }
+        // Couche tactile : pincer pour zoomer, glisser pour se déplacer,
+        // double-tap pour 1× / 2,5×, simple tap pour les commandes.
+        zoomLayer = ZoomTouchLayer(
+            this,
+            onSingleTap = { toggleOverlay() },
+            onZoomChanged = { scale -> applyZoom(scale) },
+        )
+        root.addView(zoomLayer, FrameLayout.LayoutParams(-1, -1))
 
         overlay = FrameLayout(this)
         val topBar = LinearLayout(this).apply {
@@ -99,6 +106,17 @@ class PlayerActivity : AppCompatActivity() {
                 },
                 LinearLayout.LayoutParams(0, -2, 1f),
             )
+            val label = TextView(this@PlayerActivity).apply {
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(dp(10), 0, dp(10), 0)
+                visibility = View.GONE
+                contentDescription = "Réinitialiser le zoom"
+                setOnClickListener { zoomLayer.reset() }
+            }
+            zoomLabel = label
+            addView(label, LinearLayout.LayoutParams(-2, -2))
             addView(muteButton(), LinearLayout.LayoutParams(dp(44), dp(44)))
             addView(closeButton(), LinearLayout.LayoutParams(dp(44), dp(44)))
         }
@@ -202,6 +220,7 @@ class PlayerActivity : AppCompatActivity() {
         created.setVolume(if (muted) 0 else 100)
         created.play()
         player = created
+        created.scale = zoomLayer.scale
     }
 
     private fun scheduleRetry() {
@@ -209,6 +228,15 @@ class PlayerActivity : AppCompatActivity() {
         val runnable = Runnable { play() }
         retry = runnable
         handler.postDelayed(runnable, RETRY_DELAY_MS)
+    }
+
+    /** Applique le zoom demandé par les gestes et met à jour le libellé. */
+    private fun applyZoom(scale: Float) {
+        player?.scale = scale
+        zoomLabel?.apply {
+            visibility = if (scale > 1.05f) View.VISIBLE else View.GONE
+            text = zoomLayer.label()
+        }
     }
 
     private fun togglePlayback() {
@@ -246,6 +274,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         releasePlayer()
+        zoomLayer.reset()
         super.onStop()
     }
 

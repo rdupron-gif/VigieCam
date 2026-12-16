@@ -5,12 +5,33 @@ construite sur **libVLC for Android** — le même moteur que la version Windows
 les mêmes flux Hikvision, Dahua, TP-Link Tapo passent sans réglage.
 
 - Mosaïque jusqu'à 4 flux simultanés, plein écran sur une caméra.
+- **Zoom** : pincer (1× à 6×), double-tap (1× / 2,5×), et appui sur « 2,5× » en haut pour
+  revenir à l'image entière. Le zoom passe par libVLC (`setScale`), donc le décodage reste
+  matériel ; il est centré sur l'image (pas de déplacement libre).
 - 21 marques pré-réglées + URL personnalisée (`{user} {password} {host} {port} {channel}`).
 - Mots de passe chiffrés par le **Keystore Android** (AES-GCM) : le fichier de
   configuration ne contient jamais un mot de passe en clair.
 - Reconnexion automatique, mémoire tampon réglable (150 / 400 / 1000 ms),
   décodage matériel activable.
 - Aucune donnée envoyée sur Internet : les flux restent sur le réseau local.
+
+## Transférer la configuration vers un autre téléphone
+
+Menu **⋮ → Exporter la configuration** : l'application écrit un fichier
+`vigiecam-AAAA-MM-JJ.vigiecam` (JSON) à l'endroit choisi (Téléchargements, Drive…).
+
+- Les mots de passe ne peuvent pas être recopiés tels quels : ils sont chiffrés par le
+  Keystore, propre à chaque appareil. À l'export, tu choisis une **phrase secrète**
+  (6 caractères minimum) qui les re-chiffre en AES-GCM (clé dérivée par PBKDF2-SHA256,
+  120 000 itérations).
+- Sans protection, le fichier ne contient **aucun mot de passe** : il faudra les ressaisir.
+
+Sur le second téléphone : **⋮ → Importer une configuration**, choisir le fichier, saisir la
+phrase secrète, puis choisir **Remplacer** ou **Ajouter** (les caméras déjà présentes sont
+mises à jour au lieu d'être dupliquées).
+
+Un fichier protégé reste lisible par n'importe qui : garde la phrase secrète à part du fichier
+(pas dans le même e-mail, par exemple).
 
 ## Construire l'APK
 

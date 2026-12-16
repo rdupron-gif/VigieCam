@@ -175,6 +175,11 @@ Le journal `%APPDATA%\VigieCam\vigiecam.log` contient les erreurs détaillées.
 La même visualisation sur téléphone, en Kotlin + **libVLC for Android** (moteur identique au PC).
 
 - Mosaïque jusqu'à 4 flux, plein écran, 21 marques pré-réglées, URL libre.
+- **Pincer pour zoomer** (jusqu'à 6×), double-tap pour 1× / 2,5×, appui sur le facteur affiché
+  pour revenir à l'image entière.
+- **Export / import de la configuration** (menu ⋮) : un fichier `.vigiecam` reprend les caméras
+  et leurs réglages sur un autre téléphone, mots de passe compris s'ils sont protégés par une
+  phrase secrète.
 - Mots de passe chiffrés par le **Keystore Android**.
 - Aucune donnée ne sort du téléphone : les caméras doivent être joignables depuis le mobile
   (même Wi-Fi, ou VPN vers la maison).
@@ -186,6 +191,11 @@ La même visualisation sur téléphone, en Kotlin + **libVLC for Android** (mote
 | Fiche caméra | Réglages |
 | --- | --- |
 | ![Fiche caméra](docs/android-camera.png) | ![Réglages](docs/android-reglages.png) |
+
+![Zoom dans un flux](docs/android-zoom.png)
+
+![Export de la configuration](docs/android-export.png)
+
 
 L'APK signé se construit avec :
 
