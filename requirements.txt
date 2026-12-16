@@ -1,0 +1,7 @@
+# Dépendances de VigieCam
+PySide6>=6.7,<7
+python-vlc>=3.0.20
+PyYAML>=6.0
+
+# Empaquetage (facultatif en développement)
+pyinstaller>=6.10
