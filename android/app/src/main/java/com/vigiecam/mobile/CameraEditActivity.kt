@@ -3,12 +3,12 @@ package com.vigiecam.mobile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
@@ -38,7 +37,7 @@ class CameraEditActivity : AppCompatActivity() {
     private lateinit var customField: TextInputEditText
     private lateinit var customLayout: TextInputLayout
     private lateinit var channelLayout: TextInputLayout
-    private lateinit var brandView: MaterialAutoCompleteTextView
+    private lateinit var brandField: TextInputEditText
     private lateinit var noteView: android.widget.TextView
     private lateinit var urlView: android.widget.TextView
     private lateinit var streamGroup: MaterialButtonToggleGroup
@@ -193,23 +192,53 @@ class CameraEditActivity : AppCompatActivity() {
         return layout.editText as TextInputEditText
     }
 
-    /** Renvoie le conteneur : TextInputLayout place le champ dans un cadre interne. */
+    /**
+     * Sélecteur de marque : un champ qu'on ne peut pas éditer au clavier, et qui
+     * ouvre la liste complète au moindre appui (champ, icône ou cadre).
+     *
+     * Un `AutoCompleteTextView` ne déroule sa liste que pendant la frappe : avec
+     * un `inputType` nul, aucun appui n'ouvrait quoi que ce soit. Une boîte de
+     * dialogue, elle, répond toujours, même sans clavier.
+     */
     private fun brandPicker(): TextInputLayout {
-        val layout = outlinedField("Marque")
-        val view = MaterialAutoCompleteTextView(this).apply {
+        val layout = outlinedField("Marque / modèle")
+        // Icône « menu déroulant » dessinée à la main : le mode exposé de Material
+        // exige un AutoCompleteTextView et lève une exception sinon.
+        layout.endIconMode = TextInputLayout.END_ICON_CUSTOM
+        layout.setEndIconDrawable(R.drawable.ic_expand_more)
+        layout.setEndIconTintList(
+            ColorStateList.valueOf(
+                ContextCompat.getColor(this@CameraEditActivity, R.color.vigie_text_muted),
+            ),
+        )
+        layout.setEndIconOnClickListener { showBrandDialog() }
+        val view = TextInputEditText(this).apply {
             inputType = InputType.TYPE_NULL
+            isFocusable = false
+            isClickable = true
+            isCursorVisible = false
             setTextColor(ContextCompat.getColor(this@CameraEditActivity, R.color.vigie_text))
-            val labels = Brands.ALL.map { it.label }
-            setAdapter(ArrayAdapter(this@CameraEditActivity, android.R.layout.simple_list_item_1, labels))
-            setText(labels.first(), false)
-            setOnItemClickListener { _, _, position, _ ->
-                brandIndex = position
-                applyBrandSelection()
-            }
+            setText(Brands.ALL.first().label)
+            setOnClickListener { showBrandDialog() }
         }
         layout.addView(view, LinearLayout.LayoutParams(-1, -2))
-        brandView = view
+        layout.setOnClickListener { showBrandDialog() }
+        brandField = view
         return layout
+    }
+
+    /** Liste des marques, avec la sélection courante cochée. */
+    private fun showBrandDialog() {
+        val labels = Brands.ALL.map { it.label }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Marque / modèle")
+            .setSingleChoiceItems(labels, brandIndex) { dialog, which ->
+                brandIndex = which
+                applyBrandSelection()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     private fun toggleGroup(labels: List<String>): MaterialButtonToggleGroup {
@@ -244,6 +273,7 @@ class CameraEditActivity : AppCompatActivity() {
 
     private fun applyBrandSelection() {
         val brand = Brands.ALL[brandIndex]
+        if (::brandField.isInitialized) brandField.setText(brand.label)
         noteView.text = brand.note
         noteView.visibility = if (brand.note.isEmpty()) View.GONE else View.VISIBLE
         channelLayout.visibility = if (brand.supportsChannel) View.VISIBLE else View.GONE
@@ -267,7 +297,6 @@ class CameraEditActivity : AppCompatActivity() {
         updating = true
         nameField.setText(camera.name)
         brandIndex = Brands.ALL.indexOfFirst { it.key == camera.brand }.coerceAtLeast(0)
-        brandView.setText(Brands.ALL[brandIndex].label, false)
         hostField.setText(camera.host)
         portField.setText(camera.port.toString())
         userField.setText(camera.username)
