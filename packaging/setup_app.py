@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "VigieCam"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 EXE_NAME = "VigieCam.exe"
 UNINSTALL_NAME = "Desinstaller VigieCam.exe"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"

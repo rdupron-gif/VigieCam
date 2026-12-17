@@ -6,18 +6,11 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from . import brands, rtsp
+from . import brands, layouts, rtsp
 
 STREAMS = ("main", "sub")
 TRANSPORTS = ("tcp", "udp")
 
-LAYOUTS: tuple[tuple[str, int, int], ...] = (
-    ("1 × 1", 1, 1),
-    ("2 × 2", 2, 2),
-    ("3 × 2", 2, 3),
-    ("3 × 3", 3, 3),
-    ("4 × 4", 4, 4),
-)
 MAX_TILES = 16
 
 VOUT_MODULES: dict[str, str] = {
@@ -137,7 +130,7 @@ class Camera:
 class Settings:
     """Réglages globaux, persistés dans le même fichier que les caméras."""
 
-    layout: str = "2 × 2"
+    layout: str = layouts.DEFAULT_KEY
     latency: str = "balanced"
     hardware_decode: bool = True
     vout: str = "auto"
@@ -151,6 +144,12 @@ class Settings:
     snapshot_dir: str = ""
     window_geometry: str = ""
     last_page: int = 0
+    # Tailles des séparateurs, par disposition (`QSplitter.saveState` en base64).
+    mosaic_state: dict[str, list[str]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # Les anciennes configurations contenaient « 3 × 3 » : on garde la clé.
+        self.layout = layouts.get(self.layout).key
 
     # ----- helpers -------------------------------------------------------
     @property
@@ -158,15 +157,12 @@ class Settings:
         return int(LATENCY_PROFILES.get(self.latency, LATENCY_PROFILES["balanced"])["caching"])
 
     @property
-    def grid(self) -> tuple[int, int]:
-        for label, rows, cols in LAYOUTS:
-            if label == self.layout:
-                return rows, cols
-        return 2, 2
+    def arrangement(self) -> layouts.Arrangement:
+        return layouts.get(self.layout)
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "layout": self.layout,
+            "layout": layouts.get(self.layout).key,
             "latency": self.latency if self.latency in LATENCY_PROFILES else "balanced",
             "hardware_decode": self.hardware_decode,
             "vout": self.vout if self.vout in VOUT_MODULES else "auto",
@@ -180,6 +176,11 @@ class Settings:
             "snapshot_dir": self.snapshot_dir,
             "window_geometry": self.window_geometry,
             "last_page": max(0, int(self.last_page or 0)),
+            "mosaic_state": {
+                str(key): [str(item) for item in value]
+                for key, value in self.mosaic_state.items()
+                if isinstance(value, (list, tuple))
+            },
         }
 
     @classmethod
@@ -197,12 +198,17 @@ class Settings:
             except (TypeError, ValueError):
                 return int(getattr(defaults, key))
 
-        layout = str(data.get("layout") or defaults.layout)
-        if layout not in {label for label, _rows, _cols in LAYOUTS}:
-            layout = defaults.layout
+        layout = layouts.get(str(data.get("layout") or defaults.layout)).key
         latency = str(data.get("latency") or defaults.latency)
         if latency not in LATENCY_PROFILES:
             latency = defaults.latency
+
+        raw_state = data.get("mosaic_state")
+        mosaic_state: dict[str, list[str]] = {}
+        if isinstance(raw_state, dict):
+            for key, value in raw_state.items():
+                if isinstance(value, (list, tuple)) and value:
+                    mosaic_state[layouts.get(str(key)).key] = [str(item) for item in value]
 
         return cls(
             layout=layout,
@@ -219,4 +225,5 @@ class Settings:
             snapshot_dir=str(data.get("snapshot_dir") or ""),
             window_geometry=str(data.get("window_geometry") or ""),
             last_page=max(0, as_int("last_page")),
+            mosaic_state=mosaic_state,
         )

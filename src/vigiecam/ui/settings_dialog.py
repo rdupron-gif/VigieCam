@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from .. import autostart, paths
-from ..models import LATENCY_PROFILES, LAYOUTS, VOUT_MODULES, Settings
+from .. import layouts
+from ..models import LATENCY_PROFILES, VOUT_MODULES, Settings
 from .widgets import divider, hint_label
 
 
@@ -80,9 +81,13 @@ class SettingsDialog(QDialog):
         grid_form.setSpacing(9)
 
         self._layout = QComboBox()
-        for label, rows, cols in LAYOUTS:
-            self._layout.addItem(f"{label}  ({rows * cols} caméra{'s' if rows * cols > 1 else ''})", label)
+        for arrangement in layouts.ARRANGEMENTS:
+            self._layout.addItem(f"{arrangement.label}  ({arrangement.cameras})", arrangement.key)
         grid_form.addRow("Disposition par défaut", self._layout)
+        grid_form.addRow("", hint_label(
+            "Les traits entre les vignettes se font glisser à la souris : la taille de chaque "
+            "caméra se règle à la main, disposition par disposition."
+        ))
 
         rotate_row = QWidget()
         rotate_layout = QHBoxLayout(rotate_row)
@@ -204,6 +209,7 @@ class SettingsDialog(QDialog):
             snapshot_dir=self._snapshot_dir.text().strip(),
             window_geometry=self._settings.window_geometry,
             last_page=self._settings.last_page,
+            mosaic_state=dict(self._settings.mosaic_state),
         )
         self.accept()
 

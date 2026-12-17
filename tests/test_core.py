@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from vigiecam import brands, rtsp, secrets  # noqa: E402
+from vigiecam import brands, layouts, rtsp, secrets  # noqa: E402
 from vigiecam.config import Store  # noqa: E402
-from vigiecam.models import Camera, Settings  # noqa: E402
+from vigiecam.models import MAX_TILES, Camera, Settings  # noqa: E402
 
 
 def cam(**kwargs) -> Camera:
@@ -122,7 +122,7 @@ class StoreTests(unittest.TestCase):
             reloaded = Store.load(path)
             self.assertEqual([c.name for c in reloaded.sorted_cameras()], ["Entrée", "Jardin"])
             self.assertEqual(reloaded.get(reloaded.cameras[0].id).password, "s3cret")
-            self.assertEqual(reloaded.settings.layout, "3 × 3")
+            self.assertEqual(reloaded.settings.layout, "grid-3x3")
 
     def test_ordering_and_removal(self) -> None:
         store = Store(path=Path(tempfile.gettempdir()) / "unused.json")
@@ -134,9 +134,28 @@ class StoreTests(unittest.TestCase):
         store.remove(a.id)
         self.assertEqual([c.name for c in store.sorted_cameras()], ["B"])
 
-    def test_settings_grid(self) -> None:
-        self.assertEqual(Settings(layout="3 × 3").grid, (3, 3))
-        self.assertEqual(Settings(layout="inexistant").grid, (2, 2))
+    def test_settings_layout_keys(self) -> None:
+        self.assertEqual(Settings(layout="grid-3x3").arrangement.leaves, 9)
+        self.assertEqual(Settings(layout="big-left-2").arrangement.leaves, 3)
+        # Ancienne valeur (libellé de grille) toujours acceptée.
+        self.assertEqual(Settings(layout="3 × 3").arrangement.key, "grid-3x3")
+        self.assertEqual(Settings(layout="inexistant").arrangement.key, layouts.DEFAULT_KEY)
+
+    def test_mosaic_state_round_trip(self) -> None:
+        settings = Settings(layout="big-left-2", mosaic_state={"big-left-2": ["AAA=", "BBB="]})
+        restored = Settings.from_dict(settings.to_dict())
+        self.assertEqual(restored.layout, "big-left-2")
+        self.assertEqual(restored.mosaic_state, {"big-left-2": ["AAA=", "BBB="]})
+
+    def test_mosaic_state_is_sanitised(self) -> None:
+        restored = Settings.from_dict(
+            {
+                "layout": "3 × 2",
+                "mosaic_state": {"3 × 2": ["AAA="], "inconnu": "pas une liste", "grid-2x2": ["BBB="]},
+            }
+        )
+        self.assertEqual(restored.layout, "grid-3x2")
+        self.assertEqual(restored.mosaic_state, {"grid-3x2": ["AAA="], "grid-2x2": ["BBB="]})
 
     def test_corrupt_file_is_tolerated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,6 +163,44 @@ class StoreTests(unittest.TestCase):
             path.write_text("{ pas du json", encoding="utf-8")
             store = Store.load(path)
             self.assertEqual(store.cameras, [])
+
+
+class ArrangementTests(unittest.TestCase):
+    """Les dispositions décrites dans `layouts` (arbres de séparateurs)."""
+
+    def test_keys_are_unique(self) -> None:
+        self.assertEqual(len(set(layouts.keys())), len(layouts.ARRANGEMENTS))
+
+    def test_each_arrangement_fits_the_tile_pool(self) -> None:
+        for arrangement in layouts.ARRANGEMENTS:
+            self.assertGreaterEqual(arrangement.leaves, 1, arrangement.key)
+            self.assertLessEqual(arrangement.leaves, MAX_TILES, arrangement.key)
+            self.assertEqual(
+                layouts.count_leaves(arrangement.tree), arrangement.leaves, arrangement.key
+            )
+
+    def test_splitters_count(self) -> None:
+        # Une grille 2 × 2 : une rangée de colonnes par ligne, soit trois nœuds.
+        self.assertEqual(layouts.count_splitters(layouts.grid(2, 2)), 3)
+        self.assertEqual(layouts.count_splitters(layouts.get("grid-1x1").tree), 0)
+        self.assertEqual(layouts.count_splitters(layouts.get("big-left-2").tree), 2)
+
+    def test_grid_shapes(self) -> None:
+        self.assertEqual(layouts.get("grid-3x2").leaves, 6)
+        self.assertEqual(layouts.get("grid-4x4").leaves, 16)
+        self.assertEqual(layouts.get("big-left-4").leaves, 5)
+
+    def test_unknown_key_falls_back(self) -> None:
+        self.assertEqual(layouts.get("n'importe quoi").key, layouts.DEFAULT_KEY)
+        self.assertEqual(layouts.get("2 × 2").key, layouts.DEFAULT_KEY)
+
+    def test_split_validates_its_children(self) -> None:
+        with self.assertRaises(ValueError):
+            layouts.Split("x", (layouts.Leaf(), layouts.Leaf()))
+        with self.assertRaises(ValueError):
+            layouts.Split("h", (layouts.Leaf(),))
+        with self.assertRaises(ValueError):
+            layouts.Split("h", (layouts.Leaf(), layouts.Leaf()), (1.0,))
 
 
 if __name__ == "__main__":

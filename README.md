@@ -12,7 +12,9 @@ détection : Frigate garde ce rôle.
 
 - Moteur **libVLC** (le même que VLC) : décodage matériel, RTSP natif, latence de l'ordre de 200 à 400 ms.
 - Pensé pour **Hikvision, Dahua, TP-Link Tapo** et une vingtaine d'autres marques.
-- Mosaïques 1×1 à 4×4, pagination, rotation automatique, mode solo plein écran, zone de notification.
+- Mosaïques 1×1 à 4×4 **et dispositions à une grande vue** (1 + 2, 1 + 3, 1 + 4…),
+  séparateurs à faire glisser à la souris, pagination, rotation automatique, mode solo
+  plein écran, zone de notification.
 - Mots de passe chiffrés (DPAPI Windows), jamais stockés en clair dans le fichier de configuration.
 
 ---
@@ -108,7 +110,8 @@ Hikvision ou Dahua). En cas de doute : marque « Autre » + URL complète fourni
 
 | Action | Comment |
 | --- | --- |
-| Changer de disposition | Bouton **2 × 2** dans l'en-tête (ou `Ctrl+1` à `Ctrl+5`). |
+| Changer de disposition | Bouton de l'en-tête (par exemple **1 + 2**) ; `Ctrl+1` à `Ctrl+5` pour les grilles. |
+| Redimensionner les vignettes | Fais glisser le trait entre deux vignettes : les proportions sont mémorisées. |
 | Autres caméras | Flèches `‹` `›` ou `Page préc.` / `Page suiv.`. |
 | Rotation automatique | Bouton ▶ de l'en-tête (intervalle réglable dans les paramètres). |
 | Plein écran sur une caméra | Double-clic sur la vignette, ou bouton ⛶ puis `Échap` pour revenir. |
@@ -121,6 +124,28 @@ Hikvision ou Dahua). En cas de doute : marque « Autre » + URL complète fourni
 | Démarrage automatique | Réglages → *Lancer VigieCam à l'ouverture de session*. |
 
 Les flux des pages non affichées sont **coupés** : pas de bande passante ni de CPU gaspillés.
+
+### Dispositions et tailles sur mesure
+
+![Disposition 1 grande à gauche, 2 petites à droite](docs/apercu-dispositions.png)
+
+Le bouton de disposition de l'en-tête propose deux familles :
+
+| Famille | Dispositions | Caméras par page |
+| --- | --- | --- |
+| **Mosaïques égales** | 1 × 1, 2 × 2, 3 × 2, 3 × 3, 4 × 4 | 1, 4, 6, 9 ou 16 |
+| **Une grande vue** | 1 à gauche + 2, 3 ou 4 à droite ; 2 à gauche + 1 à droite ; 1 en haut + 2 ou 3 en bas | 3 à 5 |
+
+**Toutes les tailles se règlent à la main** : attrape le trait entre deux vignettes et fais-le
+glisser. Chaque disposition garde ses proportions (enregistrées dans la configuration), et
+*Tailles égales* dans le même menu remet les valeurs d'usine.
+
+Changer de disposition ne coupe pas les flux : les vignettes changent simplement de place, la
+lecture continue. Seules celles qui quittent l'écran sont arrêtées, une par une en arrière-plan,
+pour ne jamais figer la fenêtre.
+
+Pour choisir la caméra qui occupe la grande vue, réordonne-la en premier dans **Caméras**
+(`Ctrl+E`) : les vignettes suivent l'ordre de la liste.
 
 ### Importer depuis Frigate
 

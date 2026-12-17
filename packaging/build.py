@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "build" / "resources"
 DIST_ROOT = ROOT / "dist"
 APP_NAME = "VigieCam"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # --- greffons VLC conservés (lecture RTSP, H.264/H.265/MJPEG, audio, rendu écran) ---
 # Les noms sont ceux des fichiers du dossier plugins de VLC, sans « lib » ni « _plugin.dll ».

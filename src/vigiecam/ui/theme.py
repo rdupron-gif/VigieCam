@@ -291,4 +291,19 @@ QLabel[role="error"] {{
 QLabel[role="ok"] {{
     color: {LIVE};
 }}
+
+/* ---------- mosaïque redimensionnable ---------- */
+QSplitter#MosaicSplitter::handle {{
+    background: transparent;
+}}
+QSplitter#MosaicSplitter::handle:hover, QSplitter#MosaicSplitter::handle:pressed {{
+    background: {ACCENT};
+    border-radius: 4px;
+}}
+QSplitter#MosaicSplitter::handle:horizontal {{
+    width: 10px;
+}}
+QSplitter#MosaicSplitter::handle:vertical {{
+    height: 10px;
+}}
 """

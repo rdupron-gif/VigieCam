@@ -266,6 +266,16 @@ class CameraPlayer(QObject):
         except Exception:
             return False
 
+    def is_streaming(self, camera: Camera | None, hwnd: int) -> bool:
+        """Vrai si ce flux tourne déjà dans cette surface (rien à relancer)."""
+        if camera is None or self._player is None or not self._active:
+            return False
+        if self._camera is None or self._camera.id != camera.id:
+            return False
+        if int(hwnd or 0) != int(self._hwnd or 0):
+            return False
+        return self._status in (STATUS_PLAYING, STATUS_CONNECTING)
+
     def is_embedded(self) -> bool:
         """Vrai si l'image est bien rendue *dans* notre surface (et non dans une fenêtre VLC).
 

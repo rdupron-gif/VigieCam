@@ -1,33 +1,65 @@
-"""Mosaïque de vignettes : disposition en grille, pagination, suspension hors page."""
+"""Mosaïque de vignettes : séparateurs redimensionnables, pagination, suspension.
+
+La disposition vient de [vigiecam.layouts] : un arbre de séparateurs où chaque
+feuille reçoit une vignette. Tous les traits se font glisser à la souris, et les
+proportions obtenues sont mémorisées par disposition (`Settings.mosaic_state`).
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QGridLayout, QWidget
+import logging
 
+from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
+from PySide6.QtWidgets import QSplitter, QVBoxLayout, QWidget
+
+from .. import layouts
 from ..models import MAX_TILES, Camera, Settings
 from ..vlc_backend import STATUS_PLAYING, VlcEngine
 from .camera_tile import CameraTile
 
+log = logging.getLogger(__name__)
+
 
 class GridView(QWidget):
-    """Grille fixe de 16 vignettes réutilisées : aucun reparentage, donc pas de surface perdue."""
+    """Vignettes réutilisées dans des séparateurs : aucun reparentage à l'affichage."""
 
     fullscreen_requested = Signal(str)
     edit_requested = Signal(str)
     notify = Signal(str)
+    sizes_changed = Signal()
+
+    HANDLE_WIDTH = 8
 
     def __init__(self, engine: VlcEngine, settings: Settings, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._engine = engine
         self._settings = settings
         self._cameras: list[Camera] = []
-        self._rows, self._cols = settings.grid
+        self._arrangement = layouts.get(settings.layout)
         self._page = 0
 
-        self._grid = QGridLayout(self)
-        self._grid.setContentsMargins(10, 10, 10, 10)
-        self._grid.setSpacing(8)
+        self._root = QVBoxLayout(self)
+        self._root.setContentsMargins(10, 10, 10, 10)
+        self._root.setSpacing(0)
+
+        self._host: QWidget | None = None
+        self._splitters: list[QSplitter] = []
+        self._defaults: list[list[int]] = []
+        self._panes: list[QWidget] = []
+        self._sizes_ready = False
+
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(400)
+        self._save_timer.timeout.connect(self.sizes_changed)
+
+        # Arrêt des flux hors écran : libVLC peut mettre une à deux secondes par
+        # flux à rendre la main, on les arrête donc un par un sans figer la fenêtre.
+        self._idle: list[CameraTile] = []
+        self._idle_timer = QTimer(self)
+        self._idle_timer.setSingleShot(True)
+        self._idle_timer.setInterval(40)
+        self._idle_timer.timeout.connect(self._drain_idle)
 
         self._tiles: list[CameraTile] = []
         for _index in range(MAX_TILES):
@@ -38,7 +70,8 @@ class GridView(QWidget):
             tile.hide()
             self._tiles.append(tile)
 
-        self._arrange()
+        self._build_tree()
+        self._place_tiles()
 
     # ----- API -----------------------------------------------------------
     @property
@@ -46,16 +79,12 @@ class GridView(QWidget):
         return self._page
 
     @property
-    def rows(self) -> int:
-        return self._rows
-
-    @property
-    def cols(self) -> int:
-        return self._cols
+    def arrangement(self) -> layouts.Arrangement:
+        return self._arrangement
 
     @property
     def per_page(self) -> int:
-        return max(1, self._rows * self._cols)
+        return max(1, self._arrangement.leaves)
 
     def page_count(self) -> int:
         if not self._cameras:
@@ -68,14 +97,15 @@ class GridView(QWidget):
         self._page = min(self._page, self.page_count() - 1)
         self._assign()
 
-    def set_layout(self, rows: int, cols: int) -> None:
-        rows = max(1, min(rows, 4))
-        cols = max(1, min(cols, 4))
-        if (rows, cols) == (self._rows, self._cols):
+    def set_arrangement(self, key: str) -> None:
+        """Change de disposition : l'arbre est reconstruit, les flux se relancent."""
+        arrangement = layouts.get(key)
+        if arrangement.key == self._arrangement.key:
             return
-        self._rows, self._cols = rows, cols
+        self._arrangement = arrangement
         self._page = min(self._page, self.page_count() - 1)
-        self._arrange()
+        self._build_tree()
+        self._place_tiles()
         self._assign()
 
     def set_page(self, page: int) -> None:
@@ -149,26 +179,190 @@ class GridView(QWidget):
                 tile.player.start(camera, self._settings)
 
     def shutdown(self) -> None:
+        self._idle_timer.stop()
+        self._idle.clear()
         for tile in self._tiles:
             tile.shutdown()
 
-    # ----- interne -------------------------------------------------------
-    def _arrange(self) -> None:
-        while self._grid.count():
-            self._grid.takeAt(0)
+    # ----- tailles des séparateurs ---------------------------------------
+    def splitter_states(self) -> list[str]:
+        """Positions actuelles des traits, converties en texte pour la config."""
+        states: list[str] = []
+        for splitter in self._splitters:
+            try:
+                states.append(bytes(splitter.saveState().toBase64()).decode("ascii"))
+            except Exception:  # pragma: no cover - dépend de Qt
+                log.warning("Lecture de la taille du séparateur impossible")
+                states.append("")
+        return states
 
+    def reset_sizes(self) -> None:
+        """Revient aux proportions d'usine de la disposition courante."""
+        self._settings.mosaic_state.pop(self._arrangement.key, None)
+        for index, splitter in enumerate(self._splitters):
+            splitter.setSizes(self._defaults[index])
+        self._save_timer.start()
+
+    # ----- interne -------------------------------------------------------
+    def _build_tree(self) -> None:
+        """Reconstruit l'arbre des séparateurs de la disposition courante."""
+        for tile in self._tiles:
+            self._park(tile)
+        self._splitters.clear()
+        self._defaults.clear()
+        self._panes.clear()
+
+        if self._host is not None:
+            self._root.removeWidget(self._host)
+            self._host.setParent(None)
+            self._host.deleteLater()
+            self._host = None
+
+        self._host = QWidget(self)
+        self._host.setObjectName("MosaicHost")
+        self._root.addWidget(self._host)
+
+        box = QVBoxLayout(self._host)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(self._build_node(self._arrangement.tree))
+        self._sizes_ready = False
+        if self.width() >= 120:
+            # Reconstruction en cours d'utilisation : la taille est connue, on
+            # applique tout de suite pour éviter un clin d'œil des vignettes.
+            self._apply_sizes()
+            # Les conteneurs neufs n'ont pas encore leur géométrie : on remet
+            # les proportions une fois la mise en page faite.
+            QTimer.singleShot(0, self._reapply_sizes)
+        else:
+            QTimer.singleShot(0, self._apply_sizes)
+
+    def _build_node(self, node: layouts.Node) -> QWidget:
+        assert self._host is not None
+        if isinstance(node, layouts.Leaf):
+            pane = QWidget(self._host)
+            pane.setObjectName("MosaicPane")
+            pane_layout = QVBoxLayout(pane)
+            pane_layout.setContentsMargins(0, 0, 0, 0)
+            pane_layout.setSpacing(0)
+            self._panes.append(pane)
+            return pane
+
+        orientation = (
+            Qt.Orientation.Horizontal if node.orientation == "h" else Qt.Orientation.Vertical
+        )
+        splitter = QSplitter(orientation, self._host)
+        splitter.setObjectName("MosaicSplitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(self.HANDLE_WIDTH)
+        splitter.setOpaqueResize(True)
+
+        weights = node.weights or tuple(1.0 for _ in node.children)
+        defaults = self._pixel_sizes(weights)
+        self._splitters.append(splitter)
+        self._defaults.append(defaults)
+
+        for index, child in enumerate(node.children):
+            widget = self._build_node(child)
+            splitter.addWidget(widget)
+            splitter.setStretchFactor(index, max(1, int(round(weights[index] * 100))))
+        splitter.setSizes(defaults)
+        splitter.splitterMoved.connect(lambda *_args: self._save_timer.start())
+        return splitter
+
+    @staticmethod
+    def _pixel_sizes(weights: tuple[float, ...]) -> list[int]:
+        total = 1000
+        sum_weights = sum(weights) or 1.0
+        return [max(1, int(round(total * weight / sum_weights))) for weight in weights]
+
+    def _restore_sizes(self) -> bool:
+        """Remet les tailles mémorisées ; faux si aucune ne s'applique."""
+        states = self._settings.mosaic_state.get(self._arrangement.key) or []
+        applied = False
+        for index, splitter in enumerate(self._splitters):
+            if index >= len(states):
+                break
+            encoded = states[index]
+            if not encoded:
+                continue
+            try:
+                restored = splitter.restoreState(QByteArray.fromBase64(encoded.encode("ascii")))
+            except Exception:  # pragma: no cover - état illisible
+                restored = False
+            if restored:
+                applied = True
+            else:
+                log.warning(
+                    "Tailles mémorisées illisibles pour la disposition %s", self._arrangement.key
+                )
+        return applied
+
+    def _apply_sizes(self) -> None:
+        """Applique les proportions une fois la mosaïque dimensionnée par la fenêtre."""
+        if self._sizes_ready:
+            return
+        if self._splitters and self.width() < 120:
+            return
+        self._sizes_ready = True
+        self._reapply_sizes()
+
+    def _reapply_sizes(self) -> None:
+        """Remet les proportions mémorisées (ou d'usine) sur l'arbre courant."""
+        if self._restore_sizes():
+            return
+        for index, splitter in enumerate(self._splitters):
+            splitter.setSizes(self._defaults[index])
+
+    def _queue_idle(self, tile: CameraTile) -> None:
+        """Met un flux hors écran en file d'arrêt (traitée hors du cycle d'affichage)."""
+        if tile in self._idle:
+            return
+        self._idle.append(tile)
+        if not self._idle_timer.isActive():
+            self._idle_timer.start()
+
+    def _drain_idle(self) -> None:
+        if not self._idle:
+            return
+        tile = self._idle.pop(0)
+        # Entre-temps la vignette a pu revenir à l'écran (changement de page) :
+        # dans ce cas on ne coupe rien.
+        if not tile.isVisible():
+            tile.set_active(False)
+            tile.set_camera(None, self._settings)
+        if self._idle:
+            self._idle_timer.start()
+
+    def _park(self, tile: CameraTile) -> None:
+        """Sort une vignette de l'arbre sans toucher au lecteur (replacée ensuite)."""
+        if tile.parentWidget() is not self:
+            tile.setParent(self)
+        tile.hide()
+
+    def _place_tiles(self) -> None:
+        """Met les vignettes de la page dans les emplacements, les autres de côté."""
         visible = self.per_page
         for index, tile in enumerate(self._tiles):
             if index < visible:
-                self._grid.addWidget(tile, index // self._cols, index % self._cols)
+                pane = self._panes[index]
+                if tile.parentWidget() is not pane:
+                    # La surface native survit au changement de parent : le flux
+                    # continue de tourner, sans reconnexion.
+                    tile.setParent(pane)
+                    pane.layout().addWidget(tile)
                 tile.show()
             else:
-                tile.hide()
+                self._park(tile)
 
-        for row in range(MAX_TILES // 2):
-            self._grid.setRowStretch(row, 1 if row < self._rows else 0)
-        for column in range(MAX_TILES // 2):
-            self._grid.setColumnStretch(column, 1 if column < self._cols else 0)
+    def showEvent(self, event) -> None:  # noqa: N802 - API Qt
+        super().showEvent(event)
+        QTimer.singleShot(0, self._apply_sizes)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - API Qt
+        super().resizeEvent(event)
+        if not self._sizes_ready:
+            QTimer.singleShot(0, self._apply_sizes)
 
     def _assign(self) -> None:
         visible = self.per_page
@@ -176,8 +370,8 @@ class GridView(QWidget):
         for index in range(MAX_TILES):
             tile = self._tiles[index]
             if index >= visible:
-                tile.set_active(False)
-                tile.set_camera(None, self._settings)
+                if tile.camera is not None:
+                    self._queue_idle(tile)
                 continue
             position = start + index
             camera = self._cameras[position] if position < len(self._cameras) else None

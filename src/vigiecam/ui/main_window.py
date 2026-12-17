@@ -22,7 +22,8 @@ from PySide6.QtWidgets import (
 
 from .. import APP_NAME, APP_VERSION
 from ..config import Store
-from ..models import LAYOUTS, Settings
+from .. import layouts
+from ..models import Settings
 from ..vlc_backend import VlcEngine
 from . import icons, theme
 from .camera_dialog import CameraDialog
@@ -42,7 +43,7 @@ class MainWindow(QMainWindow):
         self._store = store
         self._engine = engine
         self._settings: Settings = store.settings
-        self._solo: tuple[int, int, int, bool] | None = None
+        self._solo: tuple[str, int, bool] | None = None
         self._tray_notice_shown = False
         self._fallback_stage = 0
         self._layout_actions: dict[str, QAction] = {}
@@ -186,12 +187,29 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
         group = QActionGroup(self)
         group.setExclusive(True)
-        for label, rows, cols in LAYOUTS:
-            action = QAction(f"{label}   —   {rows * cols} caméra(s)", self, checkable=True)
-            action.triggered.connect(lambda _checked=False, r=rows, c=cols: self._set_layout(r, c))
-            group.addAction(action)
-            menu.addAction(action)
-            self._layout_actions[label] = action
+
+        def add(keys: tuple[str, ...]) -> None:
+            for key in keys:
+                arrangement = layouts.get(key)
+                action = QAction(f"{arrangement.label}   —   {arrangement.cameras}", self, checkable=True)
+                action.triggered.connect(lambda _checked=False, k=arrangement.key: self._set_layout(k))
+                group.addAction(action)
+                menu.addAction(action)
+                self._layout_actions[arrangement.key] = action
+
+        menu.addSection("Mosaïques égales")
+        add(layouts.GRID_KEYS)
+        menu.addSection("Une grande vue")
+        add(layouts.FOCUS_KEYS)
+        menu.addSeparator()
+
+        equal = QAction("Tailles égales (cette disposition)", self)
+        equal.triggered.connect(self._reset_sizes)
+        menu.addAction(equal)
+
+        hint = QAction("Astuce : fais glisser les traits entre les vignettes.", self)
+        hint.setEnabled(False)
+        menu.addAction(hint)
         return menu
 
     def _build_footer(self) -> QWidget:
@@ -254,14 +272,15 @@ class MainWindow(QMainWindow):
             shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
             shortcut.activated.connect(slot)
 
-        for index, (label, rows, cols) in enumerate(LAYOUTS[:5], start=1):
+        for index, key in enumerate(layouts.GRID_KEYS, start=1):
             shortcut = QShortcut(QKeySequence(f"Ctrl+{index}"), self)
-            shortcut.activated.connect(lambda r=rows, c=cols: self._set_layout(r, c))
+            shortcut.activated.connect(lambda k=key: self._set_layout(k))
 
     def _connect_grid(self, grid: GridView) -> None:
         grid.fullscreen_requested.connect(self.enter_solo)
         grid.edit_requested.connect(self.edit_camera)
         grid.notify.connect(self._notify)
+        grid.sizes_changed.connect(self._remember_sizes)
 
     # ------------------------------------------------------------------
     # Réglages et état
@@ -287,12 +306,11 @@ class MainWindow(QMainWindow):
     def _apply_layout(self) -> None:
         if self._solo is not None:
             return
-        rows, cols = self._settings.grid
-        self._grid.set_layout(rows, cols)
-        self._btn_layout.setText(self._settings.layout)
-        action = self._layout_actions.get(self._settings.layout)
-        if action is not None:
-            action.setChecked(True)
+        arrangement = layouts.get(self._settings.layout)
+        self._settings.layout = arrangement.key
+        self._grid.set_arrangement(arrangement.key)
+        self._sync_layout_button(arrangement)
+        self._refresh_menu_state()
 
     def _apply_always_on_top(self, enabled: bool) -> None:
         # setWindowFlag est l'API sûre : les opérations bit à bit sur les énumérations
@@ -348,7 +366,9 @@ class MainWindow(QMainWindow):
         multiple = self._grid.page_count() > 1
         self._btn_prev.setEnabled(multiple)
         self._btn_next.setEnabled(multiple)
-        self._btn_layout.setText("Solo" if self._solo is not None else self._settings.layout)
+        self._btn_layout.setText(
+            "Solo" if self._solo is not None else layouts.get(self._settings.layout).short
+        )
         self._btn_full.blockSignals(True)
         self._btn_full.setChecked(self.isFullScreen())
         self._btn_full.blockSignals(False)
@@ -475,21 +495,45 @@ class MainWindow(QMainWindow):
         self._refresh_cameras()
         self._apply_mute_all()
 
-    def _set_layout(self, rows: int, cols: int) -> None:
+    def _set_layout(self, key: str) -> None:
+        arrangement = layouts.get(key)
         self._solo = None
-        for label, label_rows, label_cols in LAYOUTS:
-            if (label_rows, label_cols) == (rows, cols):
-                self._settings.layout = label
-                break
+        self._settings.layout = arrangement.key
         self._store.save()
-        self._grid.set_layout(rows, cols)
-        self._btn_layout.setText(self._settings.layout)
-        action = self._layout_actions.get(self._settings.layout)
-        if action is not None:
-            action.setChecked(True)
+        self._grid.set_arrangement(arrangement.key)
+        self._sync_layout_button(arrangement)
+        self._refresh_menu_state()
         self._adopt_current_page()
         self._update_controls()
         self._update_footer()
+
+    def _sync_layout_button(self, arrangement: layouts.Arrangement | None = None) -> None:
+        current = arrangement or layouts.get(self._settings.layout)
+        self._btn_layout.setText(current.short)
+        self._btn_layout.setToolTip(
+            f"Disposition : {current.label} ({current.cameras})\n"
+            "Fais glisser les traits entre les vignettes pour ajuster les tailles."
+        )
+
+    def _refresh_menu_state(self) -> None:
+        action = self._layout_actions.get(self._settings.layout)
+        if action is not None:
+            action.setChecked(True)
+
+    def _remember_sizes(self) -> None:
+        """Mémorise la position des traits de la disposition affichée."""
+        if self._solo is not None:
+            return
+        states = self._grid.splitter_states()
+        if not states:
+            return
+        self._settings.mosaic_state[self._settings.layout] = states
+        self._store.save()
+
+    def _reset_sizes(self) -> None:
+        self._grid.reset_sizes()
+        self._remember_sizes()
+        self._notify("Tailles des vignettes réinitialisées.")
 
     def _adopt_current_page(self) -> None:
         self._settings.last_page = self._grid.page
@@ -565,8 +609,8 @@ class MainWindow(QMainWindow):
         if index is None:
             return
         if self._solo is None:
-            self._solo = (self._grid.rows, self._grid.cols, self._grid.page, self.isFullScreen())
-        self._grid.set_layout(1, 1)
+            self._solo = (self._settings.layout, self._grid.page, self.isFullScreen())
+        self._grid.set_arrangement(layouts.SOLO_KEY)
         self._grid.set_page(index)
         if not self.isFullScreen():
             self.showFullScreen()
@@ -579,9 +623,9 @@ class MainWindow(QMainWindow):
                 self.showNormal()
                 self._update_controls()
             return
-        rows, cols, page, was_fullscreen = self._solo
+        key, page, was_fullscreen = self._solo
         self._solo = None
-        self._grid.set_layout(rows, cols)
+        self._grid.set_arrangement(key)
         self._grid.set_page(page)
         if not was_fullscreen and self.isFullScreen():
             self.showNormal()

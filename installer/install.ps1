@@ -95,7 +95,7 @@ Write-Step "Enregistrement dans « Applications et fonctionnalités »…"
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
 New-Item -Path $uninstallKey -Force | Out-Null
 Set-ItemProperty -Path $uninstallKey -Name DisplayName -Value $appName
-Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value "1.0.0"
+Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value "1.1.0"
 Set-ItemProperty -Path $uninstallKey -Name Publisher -Value $appName
 Set-ItemProperty -Path $uninstallKey -Name DisplayIcon -Value $exe
 Set-ItemProperty -Path $uninstallKey -Name InstallLocation -Value $Target

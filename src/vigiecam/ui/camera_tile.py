@@ -252,6 +252,10 @@ class CameraTile(QFrame):
         hwnd = int(self._surface.winId())
         if not hwnd:
             return
+        # Vignette simplement déplacée (changement de disposition) : la surface
+        # native et le flux sont les mêmes, on ne relance rien.
+        if self.player.is_streaming(self._camera, hwnd):
+            return
         self.player.attach(hwnd)
         self.player.start(self._camera, self._settings)
 

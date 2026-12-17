@@ -30,7 +30,7 @@ PAYLOAD_DIR = ROOT / "build" / "payload"
 PAYLOAD = PAYLOAD_DIR / "VigieCam.zip"
 ICON = ROOT / "build" / "resources" / "vigiecam.ico"
 APP_NAME = "VigieCam"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def log(message: str) -> None:
